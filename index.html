@@ -3,201 +3,280 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>AI 赛博算命局</title>
+    <title>AI 赛博算命局 - 终极版</title>
     <script src="https://cdn.tailwindcss.com"></script>
-    <script src="data.js"></script>
     <style>
-        /* 简单的加载动画样式 */
         .loader {
             border: 4px solid #f3f3f3;
-            border-top: 4px solid #4f46e5; /* 改成了与按钮一致的靛蓝色 */
+            border-top: 4px solid #4f46e5;
             border-radius: 50%;
-            width: 30px;
-            height: 30px;
+            width: 40px;
+            height: 40px;
             animation: spin 1s linear infinite;
             margin: 0 auto;
         }
         @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+        /* 让题目区域可以滚动，且隐藏滚动条更美观 */
+        .scroll-hide::-webkit-scrollbar { display: none; }
+        .scroll-hide { -ms-overflow-style: none; scrollbar-width: none; }
     </style>
+    
+    <script>
+        // 工具函数：随机抽取
+        function getRandom(arr) { return arr[Math.floor(Math.random() * arr.length)]; }
+
+        // 核心文案数据库 (保留了之前的5种风格)
+        const fortuneDatabase = {
+            styles: {
+                normal: {
+                    name: "普通版",
+                    prefixes: ["今日星象指引：", "结合老黄历，今日运势："],
+                    wrapYi: [ (item) => `今日适合${item}，顺应天时。`, (item) => `多尝试${item}，会有好运。` ],
+                    wrapJi: [ (item) => `避开${item}，保持低调。`, (item) => `切勿勉强去${item}。` ]
+                },
+                cold: {
+                    name: "高冷版",
+                    prefixes: ["看一眼就行了：", "别烦，就说一次："],
+                    wrapYi: [ (item) => `去${item}。别磨叽。`, (item) => `今天就该${item}，懂？` ],
+                    wrapJi: [ (item) => `敢${item}你就死定了。`, (item) => `离${item}远点。烦。` ]
+                },
+                simp: {
+                    name: "舔狗版",
+                    prefixes: ["宝，连夜为你算的：", "全世界最好的宝："],
+                    wrapYi: [ (item) => `宝你去${item}吧，我给你递水！`, (item) => `去${item}的你最迷人！` ],
+                    wrapJi: [ (item) => `千万别去${item}，累着了我心痛！`, (item) => `别去${item}好吗？我不允许！` ]
+                },
+                grumpy: {
+                    name: "暴躁版",
+                    prefixes: ["聋了吗？听好：", "最后警告你一次："],
+                    wrapYi: [ (item) => `滚去${item}，少在这碍眼！`, (item) => `老子让你去${item}就去！` ],
+                    wrapJi: [ (item) => `你敢${item}头给你拧下来！`, (item) => `脑子进水了才去${item}！` ]
+                },
+                abstract: {
+                    name: "抽象版",
+                    prefixes: ["家人们谁懂啊：", "一眼顶真，鉴定为："],
+                    wrapYi: [ (item) => `去${item}，泼天的富贵必须接住！`, (item) => `狠狠地${item}，直接拿捏！` ],
+                    wrapJi: [ (item) => `去${item}？小丑竟是我自己🤡`, (item) => `退退退！千万别${item}！` ]
+                }
+            }
+        };
+
+        function generateFortuneText(styleKey, yiItem, jiItem) {
+            if (!fortuneDatabase.styles[styleKey]) styleKey = 'normal';
+            const styleData = fortuneDatabase.styles[styleKey];
+            return {
+                prefixText: getRandom(styleData.prefixes),
+                yiText: getRandom(styleData.wrapYi)(yiItem),
+                jiText: getRandom(styleData.wrapJi)(jiItem)
+            };
+        }
+    </script>
 </head>
-<body class="bg-gray-50 min-h-screen flex items-center justify-center p-4">
+<body class="bg-gradient-to-br from-indigo-50 to-purple-50 min-h-screen flex items-center justify-center p-4">
 
-    <div class="max-w-md w-full bg-white rounded-3xl shadow-xl overflow-hidden p-6">
-        <h1 class="text-2xl font-bold text-center mb-6 text-gray-800">🔮 赛博算命局</h1>
+    <div class="max-w-md w-full bg-white rounded-3xl shadow-2xl overflow-hidden flex flex-col max-h-[90vh]">
+        <div class="p-6 pb-2 border-b bg-white z-10 shrink-0">
+            <h1 class="text-2xl font-black text-center text-indigo-900 tracking-wider">🔮 赛博算命局</h1>
+            <p class="text-center text-xs text-gray-400 mt-2" id="today-date-display">正在获取今日日期...</p>
+        </div>
         
-        <div id="question-section" class="space-y-4 mb-6">
-            <p class="text-sm text-gray-500 mb-2">为了让预测更精准，请回答以下问题：</p>
+        <div class="p-6 overflow-y-auto scroll-hide grow relative" id="main-scroll-area">
             
-            <div>
-                <label class="block text-sm font-medium text-gray-700 mb-1">1. 你现在的压力值是？</label>
-                <select id="q-stress" class="w-full border border-gray-300 rounded-lg p-2 bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500">
-                    <option value="low">岁月静好 (很低)</option>
-                    <option value="mid">有点心烦 (一般)</option>
-                    <option value="high">快要碎了 (极高)</option>
-                </select>
-            </div>
-            
-            <div>
-                <label class="block text-sm font-medium text-gray-700 mb-1">2. 你今天衣服的主色调是？</label>
-                <select id="q-color" class="w-full border border-gray-300 rounded-lg p-2 bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500">
-                    <option value="dark">黑/灰/深色系</option>
-                    <option value="light">白/亮/浅色系</option>
-                    <option value="colorful">花里胡哨</option>
-                </select>
-            </div>
-        </div>
-
-        <div class="mb-6">
-            <label class="block text-sm font-medium text-gray-700 mb-2">3. 选择解签人的脾气：</label>
-            <div class="flex flex-wrap gap-2" id="style-buttons">
+            <div id="question-section" class="space-y-5">
+                <div class="bg-indigo-50 p-3 rounded-lg text-sm text-indigo-700 font-medium mb-4">
+                    📝 请完成以下 10 道灵魂拷问，以便我们接入宇宙信号：
                 </div>
-        </div>
 
-        <button id="btn-predict" onclick="startPrediction()" class="w-full bg-indigo-600 text-white py-3 rounded-xl font-bold hover:bg-indigo-700 transition shadow-lg">
-            立即测算今日运势
-        </button>
-
-        <div id="loading-box" class="hidden text-center mt-6">
-            <div class="loader mb-2"></div>
-            <p class="text-sm text-gray-500">正在连接宇宙信号，获取今日老黄历...</p>
-        </div>
-
-        <div id="result-section" class="hidden mt-8 border-t pt-6">
-            <div class="text-center mb-6">
-                <p class="text-gray-500 text-sm mb-1" id="res-prefix">准备解码...</p>
-                <h2 class="text-3xl font-black text-indigo-600" id="res-title">大吉大利</h2>
-            </div>
-            
-            <div class="grid grid-cols-2 gap-4">
-                <div class="bg-green-50 p-4 rounded-2xl border border-green-100 shadow-sm">
-                    <p class="text-green-700 font-bold mb-2 flex items-center">✅ 宜</p>
-                    <p id="res-yi" class="text-green-800 text-sm leading-relaxed">--</p>
+                <div><label class="block text-sm font-bold text-gray-700 mb-1">1. 你现在的压力值是？</label>
+                    <select class="w-full border-2 border-gray-100 rounded-xl p-2.5 bg-gray-50"><option>岁月静好 (极低)</option><option>有点心烦 (一般)</option><option>快要碎了 (极高)</option></select></div>
+                <div><label class="block text-sm font-bold text-gray-700 mb-1">2. 昨晚的睡眠质量如何？</label>
+                    <select class="w-full border-2 border-gray-100 rounded-xl p-2.5 bg-gray-50"><option>婴儿般香甜</option><option>疯狂做梦</option><option>睁眼到天明</option></select></div>
+                <div><label class="block text-sm font-bold text-gray-700 mb-1">3. 今天的早餐吃了什么？</label>
+                    <select class="w-full border-2 border-gray-100 rounded-xl p-2.5 bg-gray-50"><option>碳水爆炸 (包子/面条)</option><option>健康轻食 (减脂餐)</option><option>修仙 (根本没吃)</option></select></div>
+                <div><label class="block text-sm font-bold text-gray-700 mb-1">4. 现在外面的天气怎样？</label>
+                    <select class="w-full border-2 border-gray-100 rounded-xl p-2.5 bg-gray-50"><option>阳光明媚</option><option>阴雨连绵</option><option>狂风大作</option></select></div>
+                <div><label class="block text-sm font-bold text-gray-700 mb-1">5. 你今天衣服的主色调是？</label>
+                    <select class="w-full border-2 border-gray-100 rounded-xl p-2.5 bg-gray-50"><option>黑/灰/深色系 (低调)</option><option>白/亮/浅色系 (明快)</option><option>花里胡哨 (骚气)</option></select></div>
+                <div><label class="block text-sm font-bold text-gray-700 mb-1">6. 今天出行的主要交通工具？</label>
+                    <select class="w-full border-2 border-gray-100 rounded-xl p-2.5 bg-gray-50"><option>地铁/公交 (打工人)</option><option>开车/打车 (尊贵)</option><option>11路/自行车 (环保)</option></select></div>
+                <div><label class="block text-sm font-bold text-gray-700 mb-1">7. 此时此刻你的电量剩余？</label>
+                    <select class="w-full border-2 border-gray-100 rounded-xl p-2.5 bg-gray-50"><option>100% 满血复活</option><option>50% 正在掉电</option><option>1% 濒临关机</option></select></div>
+                <div><label class="block text-sm font-bold text-gray-700 mb-1">8. 今天需要应对的人际关系？</label>
+                    <select class="w-full border-2 border-gray-100 rounded-xl p-2.5 bg-gray-50"><option>独自美丽 (不见人)</option><option>表面笑嘻嘻 (见客户/老板)</option><option>相见恨晚 (见朋友/对象)</option></select></div>
+                <div><label class="block text-sm font-bold text-gray-700 mb-1">9. 预计今天的摸鱼指数是？</label>
+                    <select class="w-full border-2 border-gray-100 rounded-xl p-2.5 bg-gray-50"><option>0% 全是感情全是工作</option><option>50% 劳逸结合</option><option>100% 纯纯水手</option></select></div>
+                <div><label class="block text-sm font-bold text-gray-700 mb-1">10. 凭直觉选一个今天的幸运数字？</label>
+                    <select class="w-full border-2 border-gray-100 rounded-xl p-2.5 bg-gray-50"><option>3</option><option>7</option><option>8</option><option>9</option></select></div>
+                
+                <div class="pt-4 border-t mt-6">
+                    <label class="block text-sm font-black text-gray-800 mb-3">👇 最后一步：选择解签人的脾气</label>
+                    <div class="flex flex-wrap gap-2" id="style-buttons"></div>
                 </div>
-                <div class="bg-red-50 p-4 rounded-2xl border border-red-100 shadow-sm">
-                    <p class="text-red-700 font-bold mb-2 flex items-center">❌ 忌</p>
-                    <p id="res-ji" class="text-red-800 text-sm leading-relaxed">--</p>
-                </div>
+
+                <button id="btn-predict" onclick="startPrediction()" class="w-full mt-6 bg-indigo-600 text-white py-4 rounded-2xl font-black text-lg hover:bg-indigo-700 transition shadow-xl shadow-indigo-200">
+                    提交试卷 · 测算运势
+                </button>
             </div>
-            
-            <button onclick="resetApp()" class="w-full mt-6 bg-gray-100 text-gray-600 py-2 rounded-lg font-medium hover:bg-gray-200 transition">
-                再算一次
-            </button>
+
+            <div id="loading-box" class="hidden text-center py-12">
+                <div class="loader mb-4"></div>
+                <p class="text-sm text-gray-500 font-medium animate-pulse">正在深度分析你的 10 项数据...</p>
+                <p class="text-xs text-gray-400 mt-2">同步抓取聚合老黄历中...</p>
+            </div>
+
+            <div id="result-section" class="hidden pb-4">
+                <div class="text-center mb-6">
+                    <p class="text-gray-500 text-sm font-medium mb-1" id="res-prefix">准备解码...</p>
+                    <h2 class="text-4xl font-black text-transparent bg-clip-text bg-gradient-to-r from-indigo-600 to-purple-600" id="res-title">大吉大利</h2>
+                </div>
+                
+                <div class="bg-gray-50 p-4 rounded-2xl mb-6 border border-gray-100 text-sm flex flex-col gap-2">
+                    <div class="flex justify-between border-b pb-2">
+                        <span class="text-gray-500">📅 农历</span>
+                        <span class="font-bold text-gray-800" id="res-yinli">--</span>
+                    </div>
+                    <div class="flex justify-between border-b pb-2">
+                        <span class="text-gray-500">☯️ 五行</span>
+                        <span class="font-bold text-gray-800" id="res-wuxing">--</span>
+                    </div>
+                    <div class="flex justify-between">
+                        <span class="text-gray-500">⚔️ 冲煞</span>
+                        <span class="font-bold text-gray-800" id="res-chongsha">--</span>
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-2 gap-4">
+                    <div class="bg-green-50 p-5 rounded-3xl border border-green-100 shadow-sm relative overflow-hidden">
+                        <div class="absolute -right-2 -top-2 text-4xl opacity-20">✅</div>
+                        <p class="text-green-700 font-black mb-2 text-lg">宜</p>
+                        <p id="res-yi" class="text-green-800 text-sm leading-relaxed font-medium">--</p>
+                    </div>
+                    <div class="bg-red-50 p-5 rounded-3xl border border-red-100 shadow-sm relative overflow-hidden">
+                        <div class="absolute -right-2 -top-2 text-4xl opacity-20">❌</div>
+                        <p class="text-red-700 font-black mb-2 text-lg">忌</p>
+                        <p id="res-ji" class="text-red-800 text-sm leading-relaxed font-medium">--</p>
+                    </div>
+                </div>
+                
+                <button onclick="resetApp()" class="w-full mt-8 bg-gray-100 text-gray-600 py-3 rounded-xl font-bold hover:bg-gray-200 transition">
+                    🔄 重新测算
+                </button>
+            </div>
         </div>
     </div>
 
     <script>
-        // 当前选中的风格，默认普通版
         let currentStyle = 'normal';
+        let globalDateStr = '';
 
-        // 1. 初始化风格按钮
+        // 获取并格式化今天的日期 YYYY-MM-DD
+        function initTodayDate() {
+            const today = new Date();
+            const year = today.getFullYear();
+            const month = String(today.getMonth() + 1).padStart(2, '0');
+            const day = String(today.getDate()).padStart(2, '0');
+            globalDateStr = `${year}-${month}-${day}`;
+            document.getElementById('today-date-display').innerText = `今日自动校准：${globalDateStr}`;
+        }
+
         function initStyleButtons() {
             const container = document.getElementById('style-buttons');
             container.innerHTML = '';
-            
             for (const key in fortuneDatabase.styles) {
                 const styleName = fortuneDatabase.styles[key].name;
                 const btn = document.createElement('button');
                 btn.innerText = styleName;
-                btn.className = `px-3 py-1.5 rounded-lg text-sm border transition ${key === currentStyle ? 'bg-indigo-100 border-indigo-300 text-indigo-700 font-bold' : 'bg-gray-50 border-gray-200 text-gray-600'}`;
+                btn.className = `px-4 py-2 rounded-xl text-sm border-2 transition ${key === currentStyle ? 'bg-indigo-100 border-indigo-400 text-indigo-800 font-bold shadow-sm' : 'bg-white border-gray-100 text-gray-500'}`;
                 btn.onclick = () => selectStyle(key);
                 btn.id = `btn-style-${key}`;
                 container.appendChild(btn);
             }
         }
 
-        // 2. 处理风格切换
         function selectStyle(styleKey) {
             currentStyle = styleKey;
             initStyleButtons(); 
         }
 
-        // 3. 调用真实的聚合老黄历 API
+        // 核心：调用你提供的聚合数据 API 接口
         async function fetchHuangliAPI() {
-            // 获取今天的日期 YYYY-MM-DD
-            const today = new Date();
-            const dateStr = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
-
-            // 你的聚合数据 API Key
             const apiKey = "a32393d6946b35314def21aa5f9aece5"; 
-            const targetUrl = `http://v.juhe.cn/laohuangli/d?date=${dateStr}&key=${apiKey}`;
-
-            // 使用 AllOrigins 免费代理解决浏览器的跨域限制 (CORS)
+            // 自动传入全局计算好的日期 globalDateStr
+            const targetUrl = `http://v.juhe.cn/laohuangli/d?date=${globalDateStr}&key=${apiKey}`;
+            // 依然需要代理解决跨域
             const proxyUrl = `https://api.allorigins.win/get?url=${encodeURIComponent(targetUrl)}`;
 
             try {
                 const response = await fetch(proxyUrl);
                 const proxyData = await response.json();
-                
-                // 解析代理服务器返回的真实内容
                 const data = JSON.parse(proxyData.contents);
 
-                if (data.error_code === 0) {
-                    // 聚合返回的数据格式是空格隔开的词，例如："沐浴 理发 扫舍"
-                    // 如果刚好没有宜/忌事项，给个兜底
+                if (data.error_code === 0 && data.result) {
+                    // API 请求成功，拿到你想要的所有数据
                     const yiStr = data.result.yi || "躺平";
                     const jiStr = data.result.ji || "内卷";
-                    
-                    const yiArray = yiStr.split(' ');
-                    const jiArray = jiStr.split(' ');
-
-                    return {
-                        yi: getRandom(yiArray),
-                        ji: getRandom(jiArray)
+                    return { 
+                        success: true,
+                        yinli: data.result.yinli,
+                        wuxing: data.result.wuxing,
+                        chongsha: data.result.chongsha,
+                        yi: getRandom(yiStr.split(' ')), 
+                        ji: getRandom(jiStr.split(' ')) 
                     };
                 } else {
-                    console.error("API 报错:", data.reason);
-                    return { yi: "休息", ji: "生气" }; // 报错兜底
+                    return { success: false };
                 }
             } catch (error) {
-                console.error("网络请求失败:", error);
-                return { yi: "喝水", ji: "熬夜" }; // 断网兜底
+                return { success: false };
             }
         }
 
-        // 4. 点击测算主逻辑
         async function startPrediction() {
-            const stress = document.getElementById('q-stress').value;
-            const color = document.getElementById('q-color').value;
-
-            // 隐藏按钮和问卷，显示加载动画
-            document.getElementById('btn-predict').classList.add('hidden');
+            // 滚动到顶部，隐藏问卷，显示加载
+            document.getElementById('main-scroll-area').scrollTop = 0;
+            document.getElementById('question-section').classList.add('hidden');
             document.getElementById('loading-box').classList.remove('hidden');
-            document.getElementById('result-section').classList.add('hidden');
 
-            // 抓取 API 真实数据
             const apiData = await fetchHuangliAPI();
 
-            // 调用 data.js 中的核心逻辑，生成文案
-            const finalFortune = generateFortuneText(currentStyle, apiData.yi, apiData.ji);
+            // 稍微增加一点延时，让10道题的“计算感”更强
+            setTimeout(() => {
+                const finalFortune = generateFortuneText(currentStyle, apiData.yi || "喝水", apiData.ji || "熬夜");
 
-            // 将文案渲染到页面上
-            document.getElementById('res-prefix').innerText = finalFortune.prefixText;
-            document.getElementById('res-yi').innerText = finalFortune.yiText;
-            document.getElementById('res-ji').innerText = finalFortune.jiText;
+                document.getElementById('res-prefix').innerText = finalFortune.prefixText;
+                document.getElementById('res-yi').innerText = finalFortune.yiText;
+                document.getElementById('res-ji').innerText = finalFortune.jiText;
 
-            // 根据压力值和颜色简单联动一下标题
-            if (stress === 'high') {
-                document.getElementById('res-title').innerText = "绝地反击";
-            } else if (color === 'colorful') {
-                document.getElementById('res-title').innerText = "光芒万丈";
-            } else {
-                document.getElementById('res-title').innerText = "顺其自然";
-            }
+                // 填充新增加的黄历专业数据
+                if(apiData.success) {
+                    document.getElementById('res-yinli').innerText = apiData.yinli;
+                    document.getElementById('res-wuxing').innerText = apiData.wuxing;
+                    document.getElementById('res-chongsha').innerText = apiData.chongsha;
+                } else {
+                    // 兜底数据
+                    document.getElementById('res-yinli').innerText = "星象模糊";
+                    document.getElementById('res-wuxing').innerText = "五行缺你";
+                    document.getElementById('res-chongsha').innerText = "诸事随缘";
+                }
 
-            // 隐藏加载，显示结果
-            document.getElementById('loading-box').classList.add('hidden');
-            document.getElementById('result-section').classList.remove('hidden');
+                // 随机给一个霸气的四字大标题
+                const titles = ["紫气东来", "绝地反击", "顺其自然", "光芒万丈", "稳中求胜"];
+                document.getElementById('res-title').innerText = getRandom(titles);
+
+                document.getElementById('loading-box').classList.add('hidden');
+                document.getElementById('result-section').classList.remove('hidden');
+            }, 1200);
         }
 
-        // 5. 重新开始
         function resetApp() {
             document.getElementById('result-section').classList.add('hidden');
-            document.getElementById('btn-predict').classList.remove('hidden');
+            document.getElementById('question-section').classList.remove('hidden');
+            document.getElementById('main-scroll-area').scrollTop = 0;
         }
 
-        // 页面加载完成后初始化
-        window.onload = () => {
-            initStyleButtons();
+        window.onload = () => { 
+            initTodayDate(); // 页面加载时立刻获取今日日期
+            initStyleButtons(); 
         };
     </script>
 </body>
