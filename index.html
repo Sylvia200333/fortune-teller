@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI 赛博算命局</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="data.js"></script>
+    <style>
+        /* 简单的加载动画样式 */
+        .loader {
+            border: 4px solid #f3f3f3;
+            border-top: 4px solid #4f46e5; /* 改成了与按钮一致的靛蓝色 */
+            border-radius: 50%;
+            width: 30px;
+            height: 30px;
+            animation: spin 1s linear infinite;
+            margin: 0 auto;
+        }
+        @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+    </style>
+</head>
+<body class="bg-gray-50 min-h-screen flex items-center justify-center p-4">
+
+    <div class="max-w-md w-full bg-white rounded-3xl shadow-xl overflow-hidden p-6">
+        <h1 class="text-2xl font-bold text-center mb-6 text-gray-800">🔮 赛博算命局</h1>
+        
+        <div id="question-section" class="space-y-4 mb-6">
+            <p class="text-sm text-gray-500 mb-2">为了让预测更精准，请回答以下问题：</p>
+            
+            <div>
+                <label class="block text-sm font-medium text-gray-700 mb-1">1. 你现在的压力值是？</label>
+                <select id="q-stress" class="w-full border border-gray-300 rounded-lg p-2 bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                    <option value="low">岁月静好 (很低)</option>
+                    <option value="mid">有点心烦 (一般)</option>
+                    <option value="high">快要碎了 (极高)</option>
+                </select>
+            </div>
+            
+            <div>
+                <label class="block text-sm font-medium text-gray-700 mb-1">2. 你今天衣服的主色调是？</label>
+                <select id="q-color" class="w-full border border-gray-300 rounded-lg p-2 bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                    <option value="dark">黑/灰/深色系</option>
+                    <option value="light">白/亮/浅色系</option>
+                    <option value="colorful">花里胡哨</option>
+                </select>
+            </div>
+        </div>
+
+        <div class="mb-6">
+            <label class="block text-sm font-medium text-gray-700 mb-2">3. 选择解签人的脾气：</label>
+            <div class="flex flex-wrap gap-2" id="style-buttons">
+                </div>
+        </div>
+
+        <button id="btn-predict" onclick="startPrediction()" class="w-full bg-indigo-600 text-white py-3 rounded-xl font-bold hover:bg-indigo-700 transition shadow-lg">
+            立即测算今日运势
+        </button>
+
+        <div id="loading-box" class="hidden text-center mt-6">
+            <div class="loader mb-2"></div>
+            <p class="text-sm text-gray-500">正在连接宇宙信号，获取今日老黄历...</p>
+        </div>
+
+        <div id="result-section" class="hidden mt-8 border-t pt-6">
+            <div class="text-center mb-6">
+                <p class="text-gray-500 text-sm mb-1" id="res-prefix">准备解码...</p>
+                <h2 class="text-3xl font-black text-indigo-600" id="res-title">大吉大利</h2>
+            </div>
+            
+            <div class="grid grid-cols-2 gap-4">
+                <div class="bg-green-50 p-4 rounded-2xl border border-green-100 shadow-sm">
+                    <p class="text-green-700 font-bold mb-2 flex items-center">✅ 宜</p>
+                    <p id="res-yi" class="text-green-800 text-sm leading-relaxed">--</p>
+                </div>
+                <div class="bg-red-50 p-4 rounded-2xl border border-red-100 shadow-sm">
+                    <p class="text-red-700 font-bold mb-2 flex items-center">❌ 忌</p>
+                    <p id="res-ji" class="text-red-800 text-sm leading-relaxed">--</p>
+                </div>
+            </div>
+            
+            <button onclick="resetApp()" class="w-full mt-6 bg-gray-100 text-gray-600 py-2 rounded-lg font-medium hover:bg-gray-200 transition">
+                再算一次
+            </button>
+        </div>
+    </div>
+
+    <script>
+        // 当前选中的风格，默认普通版
+        let currentStyle = 'normal';
+
+        // 1. 初始化风格按钮
+        function initStyleButtons() {
+            const container = document.getElementById('style-buttons');
+            container.innerHTML = '';
+            
+            for (const key in fortuneDatabase.styles) {
+                const styleName = fortuneDatabase.styles[key].name;
+                const btn = document.createElement('button');
+                btn.innerText = styleName;
+                btn.className = `px-3 py-1.5 rounded-lg text-sm border transition ${key === currentStyle ? 'bg-indigo-100 border-indigo-300 text-indigo-700 font-bold' : 'bg-gray-50 border-gray-200 text-gray-600'}`;
+                btn.onclick = () => selectStyle(key);
+                btn.id = `btn-style-${key}`;
+                container.appendChild(btn);
+            }
+        }
+
+        // 2. 处理风格切换
+        function selectStyle(styleKey) {
+            currentStyle = styleKey;
+            initStyleButtons(); 
+        }
+
+        // 3. 调用真实的聚合老黄历 API
+        async function fetchHuangliAPI() {
+            // 获取今天的日期 YYYY-MM-DD
+            const today = new Date();
+            const dateStr = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
+
+            // 你的聚合数据 API Key
+            const apiKey = "a32393d6946b35314def21aa5f9aece5"; 
+            const targetUrl = `http://v.juhe.cn/laohuangli/d?date=${dateStr}&key=${apiKey}`;
+
+            // 使用 AllOrigins 免费代理解决浏览器的跨域限制 (CORS)
+            const proxyUrl = `https://api.allorigins.win/get?url=${encodeURIComponent(targetUrl)}`;
+
+            try {
+                const response = await fetch(proxyUrl);
+                const proxyData = await response.json();
+                
+                // 解析代理服务器返回的真实内容
+                const data = JSON.parse(proxyData.contents);
+
+                if (data.error_code === 0) {
+                    // 聚合返回的数据格式是空格隔开的词，例如："沐浴 理发 扫舍"
+                    // 如果刚好没有宜/忌事项，给个兜底
+                    const yiStr = data.result.yi || "躺平";
+                    const jiStr = data.result.ji || "内卷";
+                    
+                    const yiArray = yiStr.split(' ');
+                    const jiArray = jiStr.split(' ');
+
+                    return {
+                        yi: getRandom(yiArray),
+                        ji: getRandom(jiArray)
+                    };
+                } else {
+                    console.error("API 报错:", data.reason);
+                    return { yi: "休息", ji: "生气" }; // 报错兜底
+                }
+            } catch (error) {
+                console.error("网络请求失败:", error);
+                return { yi: "喝水", ji: "熬夜" }; // 断网兜底
+            }
+        }
+
+        // 4. 点击测算主逻辑
+        async function startPrediction() {
+            const stress = document.getElementById('q-stress').value;
+            const color = document.getElementById('q-color').value;
+
+            // 隐藏按钮和问卷，显示加载动画
+            document.getElementById('btn-predict').classList.add('hidden');
+            document.getElementById('loading-box').classList.remove('hidden');
+            document.getElementById('result-section').classList.add('hidden');
+
+            // 抓取 API 真实数据
+            const apiData = await fetchHuangliAPI();
+
+            // 调用 data.js 中的核心逻辑，生成文案
+            const finalFortune = generateFortuneText(currentStyle, apiData.yi, apiData.ji);
+
+            // 将文案渲染到页面上
+            document.getElementById('res-prefix').innerText = finalFortune.prefixText;
+            document.getElementById('res-yi').innerText = finalFortune.yiText;
+            document.getElementById('res-ji').innerText = finalFortune.jiText;
+
+            // 根据压力值和颜色简单联动一下标题
+            if (stress === 'high') {
+                document.getElementById('res-title').innerText = "绝地反击";
+            } else if (color === 'colorful') {
+                document.getElementById('res-title').innerText = "光芒万丈";
+            } else {
+                document.getElementById('res-title').innerText = "顺其自然";
+            }
+
+            // 隐藏加载，显示结果
+            document.getElementById('loading-box').classList.add('hidden');
+            document.getElementById('result-section').classList.remove('hidden');
+        }
+
+        // 5. 重新开始
+        function resetApp() {
+            document.getElementById('result-section').classList.add('hidden');
+            document.getElementById('btn-predict').classList.remove('hidden');
+        }
+
+        // 页面加载完成后初始化
+        window.onload = () => {
+            initStyleButtons();
+        };
+    </script>
+</body>
+</html>
